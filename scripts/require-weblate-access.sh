@@ -49,7 +49,8 @@ fi
 host="${url#*://}"
 host="${host%%/*}"
 host="${host%%:*}"
-host="${host,,}"
+# Parameter-expansion lowercase needs Bash 4. tr works on Bash 3.2 and on Bash 4+.
+host="$(printf '%s' "$host" | LC_ALL=C tr '[:upper:]' '[:lower:]')"
 
 if [[ "$host" != "weblate.publishpress.com" ]]; then
     exit 0

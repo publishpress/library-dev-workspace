@@ -3,6 +3,10 @@
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+[Unreleased]
+
+- Fixed: The Weblate access check lowercases the API host with `tr`, so macOS Bash 3.2 and Bash 4+ both accept the script.
+
 [2.1.7] - 27 Nov, 2026
 
 - Changed: `publishpress/translations` is required from `^1.9` (v1.9.0, npm `@publishpress/potomatic`).

@@ -79,6 +79,20 @@ else
     fail "other Weblate host skips the check" "status=$RUN_STATUS output=$RUN_OUTPUT"
 fi
 
+CMD=(vendor/bin/publishpress-translate --download)
+run_guard WEBLATE_API_URL='https://WEBLATE.PUBLISHPRESS.COM/api/'
+if [[ "$RUN_STATUS" -ne 0 && "$RUN_OUTPUT" == *"CF_ACCESS_CLIENT_ID"* ]]; then
+    pass "uppercase host still blocks download"
+else
+    fail "uppercase host still blocks download" "status=$RUN_STATUS output=$RUN_OUTPUT"
+fi
+
+if grep -Eq '\$\{[^}]+(\^\^|,,)\}' "$GUARD"; then
+    fail "guard runs on bash 3.2 and bash 4+" "case-modification expansion"
+else
+    pass "guard runs on bash 3.2 and bash 4+"
+fi
+
 echo "$passes passed, $failures failed"
 if [[ "$failures" -ne 0 ]]; then
     exit 1
