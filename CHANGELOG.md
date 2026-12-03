@@ -3,9 +3,10 @@
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
-[Unreleased]
+[2.1.8] - 3 Dec, 2026
 
 - Fixed: The Weblate access check lowercases the API host with `tr`, so macOS Bash 3.2 and Bash 4+ both accept the script.
+- Changed: Builder/terminal `DEV_WORKSPACE_VERSION` in `docker/compose.yaml` updated to `2.1.8`.
 
 [2.1.7] - 27 Nov, 2026
 
@@ -13,6 +14,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Changed: `publishpress/translations` lock is v1.9.0.
 - Changed: Builder/terminal `DEV_WORKSPACE_VERSION` in `docker/compose.yaml` updated to `2.1.7`.
 - Changed: `test/fake-plugin` lock refreshed for the new potomatic chmod paths.
+- Added: GitHub Actions posts dependency advisories for this repository to the infra dashboard.
 
 [2.1.6] - 20 Nov, 2026
 
