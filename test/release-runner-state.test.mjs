@@ -58,7 +58,7 @@ test('syncReleaseSteps adds missing preset steps and complete works', async () =
     assert.equal(loaded.steps.manual_gate.status, 'pending');
 
     const exitCode = await commands.complete(['manual_gate'], cwd, { json: true });
-    assert.equal(exitCode, 0);
+    assert.equal(exitCode, 10);
     const after = loadCurrentRelease(cwd);
     assert.equal(after.steps.manual_gate.status, 'done');
   } finally {

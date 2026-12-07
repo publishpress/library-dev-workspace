@@ -266,7 +266,7 @@ test('rerun of a manual step cascades without completing it', async () => {
     releaseAt(cwd, ['auto_ok', 'auto_next', 'manual_gate', 'confirm_gate']);
     const code = await commands.rerun(['manual_gate'], cwd, { json: false, yes: false, autoRun: true });
     const loaded = loadCurrentRelease(cwd);
-    assert.equal(code, 0);
+    assert.equal(code, 10);
     assert.equal(loaded.steps.auto_ok.status, 'done');
     assert.equal(loaded.steps.manual_gate.status, 'pending');
     assert.equal(loaded.steps.confirm_gate.status, 'pending');

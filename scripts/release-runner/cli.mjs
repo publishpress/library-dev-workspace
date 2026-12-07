@@ -35,6 +35,10 @@ function parseGlobalFlags(argv) {
       flags.json = true;
     } else if (arg === '--yes') {
       flags.yes = true;
+    } else if (arg === '--no-auto-run') {
+      flags.autoRun = false;
+    } else if (arg === '--auto-run') {
+      flags.autoRun = true;
     } else {
       rest.push(arg);
     }
@@ -46,32 +50,109 @@ function parseGlobalFlags(argv) {
  * @param {object} payload
  * @param {boolean} json
  */
-function output(payload, json) {
+function emit(payload, json) {
   if (json) {
     process.stdout.write(`${JSON.stringify(payload)}\n`);
+    return;
+  }
+  if (payload.error) {
+    process.stderr.write(`${payload.error}\n`);
   } else if (payload.message) {
     process.stderr.write(`${payload.message}\n`);
+  }
+  if (payload.next?.command) {
+    process.stderr.write(`next: ${payload.next.command}\n`);
+  } else if (payload.next === null && payload.release?.status === 'complete') {
+    process.stderr.write('next: none. Release is complete.\n');
   }
 }
 
 /**
  * @param {{ exitCode: number, blocked?: string, error?: string, release: object }} result
  */
-function formatRunPayload(result) {
-  return {
+function formatRunPayload(result, cwd) {
+  const payload = {
     ok: result.exitCode !== 1,
     exitCode: result.exitCode,
     ...(result.blocked ? { blocked: result.blocked } : {}),
     ...(result.error ? { error: result.error } : {}),
     release: result.release,
   };
+  if (result.release && cwd) {
+    const status = buildStatusPayload(result.release, result.release.edition, cwd);
+    payload.currentStepId = status.currentStepId;
+    payload.next = status.next;
+  }
+  return payload;
 }
 
 /**
  * @param {{ exitCode: number }} result
  */
 function exitFromRunResult(result) {
-  return result.exitCode === 1 ? 1 : 0;
+  return result.exitCode ?? 1;
+}
+
+/**
+ * @param {string} cwd
+ * @param {object | null} release
+ * @param {object} payload
+ */
+function withNext(cwd, release, payload) {
+  if (!release) {
+    return payload;
+  }
+  const status = buildStatusPayload(release, release.edition, cwd);
+  return {
+    ...payload,
+    currentStepId: status.currentStepId,
+    next: status.next,
+  };
+}
+
+function helpPayload() {
+  return {
+    ok: true,
+    ui: 'composer release',
+    uiNote: 'No arguments start the browser UI and block. Agents must pass a subcommand.',
+    loop: [
+      'composer release -- status --json',
+      'Run the command in next.command.',
+      'Exit 0: this call finished. Read next again. next null means the release is complete.',
+      'Exit 10: stopped on a manual step, a confirm step, or the localization phase. Read next.instructions, then run next.command.',
+      'Exit 1: a step failed. next.command retries it.',
+    ],
+    stdout: 'One JSON object. Step logs go to stderr.',
+    flags: ['--json', '--yes', '--no-auto-run', '--auto-run'],
+    commands: [
+      { name: 'status', args: '', note: 'Current release, steps, and next.command' },
+      { name: 'start', args: '<version> [--preset <id>] [--urgency standard|security] [--prerelease-channel beta|rc]', note: 'New release, then run until the next gate' },
+      { name: 'run', args: '[--until <step>] [--confirm <step>]', note: 'Run auto steps. --confirm runs a confirm step' },
+      { name: 'complete', args: '<step> [--note <text>]', note: 'Mark the current manual step done, then continue' },
+      { name: 'skip', args: '<step> [--note <text>]', note: 'Skip the current step. Localization can be skipped while auto-run is on. Other steps need --no-auto-run' },
+      { name: 'reopen', args: '<step>', note: 'Set this step and later steps back to pending' },
+      { name: 'rerun', args: '<step>', note: 'Re-execute a finished step' },
+      { name: 'resume', args: '', note: 'Load the current release' },
+      { name: 'list', args: '', note: 'Current and archived release ids' },
+      { name: 'new', args: '<version> …', note: 'Archive the current release and start another' },
+      { name: 'reset', args: '--yes', note: 'Delete release state. Does not change git' },
+    ],
+  };
+}
+
+function helpText() {
+  return [
+    'Agent (headless): composer release -- status --json',
+    '  Run next.command from that JSON. Logs are on stderr. JSON is on stdout.',
+    '  Exit 0 finished this call. Exit 10 is a gate. Exit 1 is a failed step.',
+    '',
+    'Browser UI (blocks): composer release',
+    '',
+    'CLI: composer release -- <command> [--json]',
+    '  status | start | run | complete | skip | reopen | rerun | resume | list | new | reset',
+    '  --no-auto-run stops after one auto step. The CLI chains by default and ignores the UI toggle.',
+    '',
+  ].join('\n');
 }
 
 /**
@@ -172,10 +253,10 @@ async function cmdStart(rest, cwd, flags) {
   const release = createReleaseRecord(version, edition, urgency, steps, prerelease);
   saveRelease(release, cwd);
   const result = await continueIfAuto(cwd, flags);
-  output(
+  emit(
     {
       started: true,
-      ...formatRunPayload(result),
+      ...formatRunPayload(result, cwd),
       ...(presetExplicit ? {} : { presetResolved: edition }),
     },
     flags.json
@@ -192,7 +273,7 @@ async function cmdResume(cwd, flags) {
   if (!release) {
     throw new Error('No in-progress release. Run start first.');
   }
-  output({ ok: true, release }, flags.json);
+  emit(withNext(cwd, release, { ok: true, release }), flags.json);
   return 0;
 }
 
@@ -206,7 +287,7 @@ async function cmdReset(rest, cwd, flags) {
     throw new Error('reset requires --yes');
   }
   deleteCurrentRelease(cwd);
-  output({ ok: true, reset: true }, flags.json);
+  emit({ ok: true, reset: true, message: 'Release state deleted.' }, flags.json);
   return 0;
 }
 
@@ -229,7 +310,7 @@ async function cmdNew(rest, cwd, flags) {
  * @param {{ json: boolean }} flags
  */
 async function cmdList(cwd, flags) {
-  output({ ok: true, releases: listReleaseIds(cwd) }, flags.json);
+  emit({ ok: true, releases: listReleaseIds(cwd) }, flags.json);
   return 0;
 }
 
@@ -240,11 +321,24 @@ async function cmdList(cwd, flags) {
 async function cmdStatus(cwd, flags) {
   const release = loadCurrentRelease(cwd);
   if (!release) {
-    output({ ok: true, release: null }, flags.json);
+    emit({
+      ok: true,
+      release: null,
+      currentStepId: null,
+      next: {
+        stepId: null,
+        type: null,
+        phase: '',
+        status: null,
+        instructions: 'No release is in progress. Pass --preset <id> when composer.json extra.release-presets lists more than one id.',
+        argv: ['start', '<version>'],
+        command: 'composer release -- start <version> --json',
+      },
+    }, flags.json);
     return 0;
   }
   const payload = buildStatusPayload(release, release.edition, cwd);
-  output({ ok: true, ...payload }, flags.json);
+  emit({ ok: true, ...payload }, flags.json);
   return 0;
 }
 
@@ -290,7 +384,7 @@ async function cmdComplete(rest, cwd, flags) {
   }
   markStep(release, stepId, 'done', note, cwd);
   const result = await continueIfAuto(cwd, flags);
-  output(formatRunPayload(result), flags.json);
+  emit(formatRunPayload(result, cwd), flags.json);
   return exitFromRunResult(result);
 }
 
@@ -389,16 +483,16 @@ async function cmdSkip(rest, cwd, flags) {
     skipOptionalPhase(release, pipeline, stepId, note, cwd);
     if (autoRun) {
       const result = await continueIfAuto(cwd, flags);
-      output(formatRunPayload(result), flags.json);
+      emit(formatRunPayload(result, cwd), flags.json);
       return exitFromRunResult(result);
     }
     const savedPhase = loadCurrentRelease(cwd);
-    output({ ok: true, exitCode: 0, release: savedPhase }, flags.json);
+    emit(withNext(cwd, savedPhase, { ok: true, exitCode: 0, release: savedPhase }), flags.json);
     return 0;
   }
   markStep(release, stepId, 'skipped', note, cwd);
   const saved = loadCurrentRelease(cwd);
-  output({ ok: true, exitCode: 0, release: saved }, flags.json);
+  emit(withNext(cwd, saved, { ok: true, exitCode: 0, release: saved }), flags.json);
   return 0;
 }
 
@@ -416,7 +510,7 @@ async function cmdReopen(rest, cwd, flags) {
   cascadeReopen(release, stepId, release.edition, cwd);
   saveRelease(release, cwd);
   const saved = loadCurrentRelease(cwd);
-  output({ ok: true, exitCode: 0, release: saved }, flags.json);
+  emit(withNext(cwd, saved, { ok: true, exitCode: 0, release: saved }), flags.json);
   return 0;
 }
 
@@ -447,7 +541,7 @@ async function cmdRerun(rest, cwd, flags) {
   saveRelease(release, cwd);
   if (stepDef.type === 'manual' || stepDef.type === 'confirm') {
     const result = await continueIfAuto(cwd, flags);
-    output(formatRunPayload(result), flags.json);
+    emit(formatRunPayload(result, cwd), flags.json);
     return exitFromRunResult(result);
   }
   const autoRun = resolveAutoRun(flags, cwd);
@@ -457,7 +551,7 @@ async function cmdRerun(rest, cwd, flags) {
     beatMs: autoRun === false ? 0 : flags.beatMs,
     enterOptional: stepDef.phase === OPTIONAL_PHASE,
   });
-  output(formatRunPayload(result), flags.json);
+  emit(formatRunPayload(result, cwd), flags.json);
   return result.exitCode;
 }
 
@@ -488,7 +582,7 @@ async function cmdRun(rest, cwd, flags) {
     beatMs: flags.beatMs,
     enterOptional,
   });
-  output(formatRunPayload(result), flags.json);
+  emit(formatRunPayload(result, cwd), flags.json);
   return result.exitCode;
 }
 
@@ -515,17 +609,24 @@ export async function runCli(argv, options = {}) {
   const cwd = options.cwd || process.cwd();
   const { flags, rest } = parseGlobalFlags(argv);
   const sub = rest[0];
-  if (!sub || sub === '--help' || sub === '-h') {
-    process.stderr.write(
-      [
-        'Open the web UI:  composer release',
-        '  Then open the URL printed in that terminal. Leave it running.',
-        '',
-        'CLI only:  composer release -- <start|resume|reset|new|list|status|complete|skip|reopen|rerun|run> [options]',
-        '',
-      ].join('\n')
-    );
-    return sub ? 0 : 1;
+  if (!sub) {
+    if (flags.json) {
+      emit({ ...helpPayload(), ok: false, exitCode: 2, error: 'Missing subcommand.' }, true);
+    } else {
+      process.stderr.write(helpText());
+    }
+    return 2;
+  }
+  if (sub === '--help' || sub === '-h' || sub === 'help') {
+    if (flags.json) {
+      emit(helpPayload(), true);
+    } else {
+      process.stderr.write(helpText());
+    }
+    return 0;
+  }
+  if (typeof flags.autoRun !== 'boolean') {
+    flags.autoRun = true;
   }
   const handler = commands[sub];
   if (!handler) {
@@ -534,10 +635,7 @@ export async function runCli(argv, options = {}) {
   try {
     return await handler(rest.slice(1), cwd, flags);
   } catch (err) {
-    output({ ok: false, error: err.message }, flags.json);
-    if (!flags.json) {
-      process.stderr.write(`${err.message}\n`);
-    }
+    emit({ ok: false, error: err.message, exitCode: 1 }, flags.json);
     return 1;
   }
 }

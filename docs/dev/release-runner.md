@@ -83,9 +83,22 @@ Stable presets (`*-stable`): start version must be `MAJOR.MINOR.PATCH` only. Uns
 
 One in-progress release per working copy. A second concurrent release needs another clone.
 
+## Agent loop
+
+Do not run `composer release` with no arguments. That process serves the browser UI and blocks.
+
+1. `composer release -- --help --json` lists subcommands.
+2. `composer release -- status --json` prints one JSON object on stdout. Step logs stay on stderr.
+3. Run the string in `next.command`.
+4. Exit `0`: this call finished. Read `next` again. `next` is `null` when the release is complete.
+5. Exit `10`: stopped on a manual step, a confirm step, or the localization phase. Read `next.instructions`, then run `next.command`.
+6. Exit `1`: the step failed. `next.command` retries it.
+
+`next.command` matches the page primary button. On a localization step, `next.skipCommand` skips that phase. The CLI chains auto steps and ignores the UI auto-run toggle. `--no-auto-run` stops after one auto step.
+
 ## Commands
 
-`--json` prints one object on stdout. Logs: stderr and `dev-workspace-cache/deploy.log`.
+`--json` prints one object on stdout. Logs: stderr and `dev-workspace-cache/deploy.log`. The object includes `next` (`command`, `argv`, `instructions`, `stepId`).
 
 | Entry | Command |
 |-------|---------|
@@ -183,7 +196,7 @@ CLI `composer release -- start <version> [--preset <id>]` uses the same rules. W
 3. Current step expanded: instructions + live log (SSE).
 4. Security urgency: warning line in header.
 
-Page calls the same engine functions as the CLI. **Auto-run** (header, saved in `dev-workspace-cache/release-runner-ui.json`) is on by default: after **start**, **complete**, **skip**, or **reopen**, auto steps run until the next manual or confirm gate. Each finished step stays current for about 0.7s so the page can show it before the next starts. Turn it off to stop after each auto step; the current step then needs **Run** (first step or a failure) or **Continue**. The CLI always chains, with no pause.
+Page calls the same engine functions as the CLI. **Auto-run** (header, saved in `dev-workspace-cache/release-runner-ui.json`) is on by default: after **start**, **complete**, **skip**, or **reopen**, auto steps run until the next manual or confirm gate. Each finished step stays current for about 0.7s so the page can show it before the next starts. Turn it off to stop after each auto step; the current step then needs **Run** (first step or a failure) or **Continue**. The CLI always chains and does not read that toggle. Pass `--no-auto-run` to stop after one auto step.
 
 ### Pre-flight check failed
 

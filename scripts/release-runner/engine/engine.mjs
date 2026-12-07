@@ -506,6 +506,42 @@ export function getCurrentStepId(release, edition, cwd) {
 }
 
 /**
+ * One command an agent can run next. Matches the page primary action.
+ * Localization also exposes skipCommand, which skips that whole phase.
+ *
+ * @param {Array<{ id: string, type: string, phase?: string, status: string, instructions?: string, message?: string }>} steps
+ * @param {string | null} currentStepId
+ */
+export function buildNextAction(steps, currentStepId) {
+  const step = currentStepId ? steps.find((item) => item.id === currentStepId) : null;
+  if (!step || step.status === 'done' || step.status === 'skipped') {
+    return null;
+  }
+  /** @type {{ stepId: string, type: string, phase: string, status: string, instructions: string | null, argv: string[], command: string, skipArgv?: string[], skipCommand?: string }} */
+  const next = {
+    stepId: step.id,
+    type: step.type,
+    phase: step.phase || '',
+    status: step.status,
+    instructions: step.instructions || step.message || null,
+    argv: ['run'],
+    command: 'composer release -- run --json',
+  };
+  if (step.type === 'manual') {
+    next.argv = ['complete', step.id];
+    next.command = `composer release -- complete ${step.id} --json`;
+  } else if (step.type === 'confirm') {
+    next.argv = ['run', '--confirm', step.id];
+    next.command = `composer release -- run --confirm ${step.id} --json`;
+  }
+  if (step.phase === 'Localization') {
+    next.skipArgv = ['skip', step.id];
+    next.skipCommand = `composer release -- skip ${step.id} --json`;
+  }
+  return next;
+}
+
+/**
  * @param {object} release
  * @param {import('../presets/index.mjs').ReleaseEditionId | string} edition
  */
@@ -519,11 +555,7 @@ export function buildStatusPayload(release, edition, cwd) {
     urgency: release.urgency,
     prerelease: release.prerelease,
   }, { cwd });
-  return {
-    release,
-    effectiveVersion: resolveEffectiveVersion(release),
-    currentStepId,
-    steps: pipeline.map((def) => ({
+  const steps = pipeline.map((def) => ({
       id: def.id,
       label: def.label,
       phase: def.phase || '',
@@ -544,7 +576,13 @@ export function buildStatusPayload(release, edition, cwd) {
         return undefined;
       })(),
       message: def.type === 'confirm' ? resolveField(def.message, ctx) : undefined,
-    })),
+  }));
+  return {
+    release,
+    effectiveVersion: resolveEffectiveVersion(release),
+    currentStepId,
+    next: buildNextAction(steps, currentStepId),
+    steps,
   };
 }
 
