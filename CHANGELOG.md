@@ -3,6 +3,11 @@
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+[2.1.10] - 7 Dec, 2026
+
+- Added: `.agents/skills/release-plugin` and `.cursor/skills/release-plugin` for a headless plugin release.
+- Changed: Builder/terminal `DEV_WORKSPACE_VERSION` in `docker/compose.yaml` updated to `2.1.10`.
+
 [2.1.9] - 7 Dec, 2026
 
 - Added: `composer release -- --help --json` lists the headless loop. `status` and `run` JSON include `next.command`.
