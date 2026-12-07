@@ -3,6 +3,14 @@
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+[2.1.9] - 7 Dec, 2026
+
+- Added: `composer release -- --help --json` lists the headless loop. `status` and `run` JSON include `next.command`.
+- Fixed: `start` and `complete` return exit code 10 when the runner stops on a gate.
+- Changed: `composer release` runs the container check and the runner as one command, so runner help stays on stdout.
+- Changed: The CLI chains auto steps and ignores the UI auto-run toggle. `--no-auto-run` runs one auto step.
+- Changed: Builder/terminal `DEV_WORKSPACE_VERSION` in `docker/compose.yaml` updated to `2.1.9`.
+
 [2.1.8] - 3 Dec, 2026
 
 - Fixed: The Weblate access check lowercases the API host with `tr`, so macOS Bash 3.2 and Bash 4+ both accept the script.
