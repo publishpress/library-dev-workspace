@@ -3,6 +3,10 @@
 The format is based on [Keep a Changelog](http://keepachangelog.com/)
 and this project adheres to [Semantic Versioning](http://semver.org/).
 
+[Unreleased]
+
+- Fixed: `check:release` treats a version as already on wordpress.org only when the SVN tag exists. A trunk Stable tag update publishes the versioned ZIP before that tag, and that ZIP was blocking `deploy-wp-org`.
+
 [2.1.10] - 7 Dec, 2026
 
 - Added: `.agents/skills/release-plugin` and `.cursor/skills/release-plugin` for a headless plugin release.

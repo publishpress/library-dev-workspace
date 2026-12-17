@@ -201,6 +201,52 @@ else
 fi
 assert_contains "check-release reports constant mismatch basename" "$mismatch_output" "got '1.0.0' (constants.php)"
 
+CURL_STUB="$TMP_ROOT/bin"
+mkdir -p "$CURL_STUB"
+cat > "$CURL_STUB/curl" <<'SH'
+#!/usr/bin/env bash
+url=""
+for arg in "$@"; do
+    url="$arg"
+done
+if [[ "$url" == *"/plugins/demo-plugin/"* ]]; then
+    printf '200'
+    exit 0
+fi
+if [[ "$url" == *"/tags/"* ]]; then
+    printf '%s' "${PP_FAKE_SVN_CODE:-404}"
+    exit 0
+fi
+printf '000'
+exit 1
+SH
+chmod +x "$CURL_STUB/curl"
+
+write_stable_fixture_file "$CONST_FIXTURE/svn-tag" "2.0.0" \
+    "demo-plugin.php" "$MAIN_ONLY_HEADER" \
+    "defines.php" "define('DEMO_PLUGIN_VERSION', '2.0.0');"
+
+if svn_missing_output="$(PATH="$CURL_STUB:$PATH" PP_FAKE_SVN_CODE=404 PP_SOURCE_PATH="$CONST_FIXTURE/svn-tag" bash "$REPO_ROOT/scripts/check-release.sh" 2.0.0 2>&1)"; then
+    pass "check-release allows a release before the SVN tag exists"
+else
+    fail "check-release allows a release before the SVN tag exists" "$svn_missing_output"
+fi
+assert_contains "check-release ignores the downloads ZIP when the SVN tag is missing" "$svn_missing_output" "SVN tag 2.0.0 not found (404)"
+
+if svn_present_output="$(PATH="$CURL_STUB:$PATH" PP_FAKE_SVN_CODE=200 PP_SOURCE_PATH="$CONST_FIXTURE/svn-tag" bash "$REPO_ROOT/scripts/check-release.sh" 2.0.0 2>&1)"; then
+    fail "check-release rejects an existing SVN tag" "$svn_present_output"
+else
+    pass "check-release rejects an existing SVN tag"
+fi
+assert_contains "check-release names the SVN tag" "$svn_present_output" "SVN tag 200"
+
+if svn_allow_output="$(PATH="$CURL_STUB:$PATH" PP_FAKE_SVN_CODE=200 PP_SOURCE_PATH="$CONST_FIXTURE/svn-tag" bash "$REPO_ROOT/scripts/check-release.sh" --allow-published 2.0.0 2>&1)"; then
+    pass "check-release --allow-published accepts an existing SVN tag"
+else
+    fail "check-release --allow-published accepts an existing SVN tag" "$svn_allow_output"
+fi
+assert_contains "check-release reports --allow-published" "$svn_allow_output" "--allow-published set (2.0.0)"
+
 echo
 echo "$passes passed, $failures failed"
 exit "$((failures > 0 ? 1 : 0))"

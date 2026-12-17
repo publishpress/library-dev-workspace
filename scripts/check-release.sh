@@ -50,7 +50,7 @@ Checks (all must pass for a stable release):
   - CHANGELOG.md section (only if CHANGELOG.md exists)
   - Minimum PHP version in readme.txt, plugin header, guard, and composer.json
     (check-min-php.sh; default 8.2, override with PP_MIN_PHP_VERSION)
-  - Version is not already published on wordpress.org (when the plugin is hosted there)
+  - SVN tag tags/VERSION does not already exist (when the plugin is hosted on wordpress.org)
 EOF
 }
 
@@ -284,19 +284,20 @@ UA="PublishPress-DevWorkspace-Release-Check/1.0"
 "$SCRIPT_DIR/echo-step.sh" "Looking up wordpress.org/plugins/${PLUGIN_SLUG}/"
 PAGE_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -A "$UA" -L "https://wordpress.org/plugins/${PLUGIN_SLUG}/" || echo "000")"
 if [[ "$PAGE_CODE" == "200" ]]; then
-    ZIP_WPORG="https://downloads.wordpress.org/plugin/${PLUGIN_SLUG}.${VERSION}.zip"
-    CS_WPORG="https://downloads.wordpress.org/plugin-checksums/${PLUGIN_SLUG}/${VERSION}.json"
-    "$SCRIPT_DIR/echo-step.sh" "Checking whether ${VERSION} is already published"
-    WZIP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -A "$UA" -I "$ZIP_WPORG" || echo "000")"
-    WCS_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -A "$UA" -I "$CS_WPORG" || echo "000")"
-    if [[ "$WZIP_CODE" == "200" || "$WCS_CODE" == "200" ]]; then
+    # downloads.wordpress.org publishes {slug}.{version}.zip when trunk readme.txt
+    # Stable tag changes, before tags/{version} exists. That trunk fallback is not
+    # a finished release. The SVN tag is the release.
+    TAG_URL="https://plugins.svn.wordpress.org/${PLUGIN_SLUG}/tags/${VERSION}/"
+    "$SCRIPT_DIR/echo-step.sh" "Checking whether SVN tag ${VERSION} is already published"
+    WTAG_CODE="$(curl -sS -o /dev/null -w '%{http_code}' -A "$UA" -I "$TAG_URL" || echo "000")"
+    if [[ "$WTAG_CODE" == "200" ]]; then
         if [[ "$ALLOW_PUBLISHED" -eq 1 ]]; then
-            pass "WordPress.org not published" "already live but --allow-published set (${VERSION})"
+            pass "WordPress.org not published" "SVN tag already exists but --allow-published set (${VERSION})"
         else
-            fail "WordPress.org not published" "${VERSION} already exists on wordpress.org (ZIP ${WZIP_CODE}, checksums ${WCS_CODE}). Bump version or pass --allow-published"
+            fail "WordPress.org not published" "${VERSION} already exists on wordpress.org (SVN tag ${WTAG_CODE}). Bump version or pass --allow-published"
         fi
     else
-        pass "WordPress.org not published" "${VERSION} not found on downloads.wordpress.org"
+        pass "WordPress.org not published" "SVN tag ${VERSION} not found (${WTAG_CODE})"
     fi
 else
     pass "WordPress.org hosting" "plugin page not found for slug ${PLUGIN_SLUG} (${PAGE_CODE}) — skipping published check"
